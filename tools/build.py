@@ -168,7 +168,8 @@ def ld(obj):
     return f'<script type="application/ld+json">{json.dumps(obj, ensure_ascii=False)}</script>'
 
 def crumbs(items):
-    """items: [(name, url or None)]"""
+    """items: [(name, url or None)]；非最後一層缺 url 會被 GSC 判「item 欄位未填」，直接略過該層"""
+    items = [it for i, it in enumerate(items) if it[1] or i == len(items) - 1]
     return ld({"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
         {"@type": "ListItem", "position": i + 1, "name": n, **({"item": u} if u else {})}
         for i, (n, u) in enumerate(items)]})
