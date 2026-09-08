@@ -169,3 +169,12 @@ footer a{color:var(--seal-dark)}
 .gcard:hover{border-color:var(--seal)}
 .gcard b{display:block;font-family:var(--serif);font-weight:900;font-size:1.02rem;margin-bottom:4px}
 .gcard span{font-size:.84rem;color:var(--ink-soft)}
+
+/* 仲介特色 */
+.tag{display:inline-block;font-size:.78rem;padding:2px 9px;border-radius:999px;background:var(--paper-2);color:var(--ink-soft);margin:2px 6px 2px 0;border:1px solid var(--line)}
+.tag-partner{background:var(--seal);color:#fff;border-color:var(--seal)}
+.card .tags{margin-top:6px}
+.feat{margin-top:26px}
+.feat h2{font-size:1.05rem;font-weight:700;display:flex;align-items:center;gap:8px}
+.feat-text{margin-top:10px;font-size:.95rem;line-height:1.75}
+.feat .facts{margin-top:12px}

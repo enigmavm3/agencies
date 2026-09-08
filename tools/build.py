@@ -67,6 +67,34 @@ for a in tier1:
     a['staff'] = extra.get('staff')
     a['official'] = extra.get('official', '')
 
+# ── 仲介特色（仲介自述，行銷資料夾 仲介特色_彙整.xlsx；狀態＝已確認 才上站）──
+FEAT_PATH = SRC + r'\仲介特色_彙整.xlsx'
+feats = {}
+if os.path.exists(FEAT_PATH):
+    wb = openpyxl.load_workbook(FEAT_PATH, read_only=True)
+    ws = wb['特色']
+    rows = list(ws.iter_rows(min_row=1, values_only=True))
+    hdr = {v: i for i, v in enumerate(rows[0])}
+    def _split(v):
+        return [x.strip() for x in re.split(r'[,，、/]', str(v or '')) if x.strip()]
+    for r in rows[1:]:
+        if not r[hdr['許可證']] or str(r[hdr['狀態']] or '').strip() != '已確認':
+            continue
+        feats[str(r[hdr['許可證']]).zfill(4)] = {
+            'nat': _split(r[hdr['主打國籍']]),
+            'cat': _split(r[hdr['服務類別']]),
+            'area': _split(r[hdr['服務區域']]),
+            'langs': _split(r[hdr['語言客服']]),
+            'text': str(r[hdr['特色說明(≤150字)']] or '').strip(),
+            'partner': str(r[hdr['互惠連結']] or '').strip().upper() == 'Y',
+            'partner_url': str(r[hdr['對方連結網址']] or '').strip(),
+            'updated': str(r[hdr['更新日']] or '').strip()[:10],
+        }
+    wb.close()
+for a in tier1:
+    a['feat'] = feats.get(a['no'])
+print(f'特色資料 {len(feats)} 家')
+
 tier1.sort(key=lambda x: (-(x['score'] or 0), x['no']))
 cities = sorted({a['city'] for a in tier1 if a['city']})
 print(f'第1級 {len(tier1)} 家，縣市 {len(cities)} 個')
@@ -164,6 +192,18 @@ def score_badge(a):
     cls = {'A': 'hi', 'B': 'mid', 'C': 'lo'}[a['grade']]
     return f'<span class="badge badge-{cls}">{a["score"]}<small>分</small></span>'
 
+def feat_block(a):
+    f = a.get('feat')
+    if not f:
+        return ''
+    def tags(label, items):
+        return (f'<div class="frow"><dt>{label}</dt><dd>' + ''.join(f'<span class="tag">{esc(x)}</span>' for x in items) + '</dd></div>') if items else ''
+    partner = '<span class="tag tag-partner">合作夥伴</span>' if f['partner'] else ''
+    text = f'<p class="feat-text">{esc(f["text"])}</p>' if f['text'] else ''
+    return f"""<section class="feat"><h2>仲介自述特色 {partner}</h2>{text}
+<dl class="facts">{tags('主打國籍', f['nat'])}{tags('服務類別', f['cat'])}{tags('服務區域', f['area'])}{tags('語言客服', f['langs'])}</dl>
+<p class="note">以上由仲介提供並經本站整理（{esc(f['updated'])}），非勞動部資料；本站不參與媒合，仍請雇主自行查證。</p></section>"""
+
 def ld(obj):
     return f'<script type="application/ld+json">{json.dumps(obj, ensure_ascii=False)}</script>'
 
@@ -227,7 +267,7 @@ for a in tier1:
     with open(os.path.join(d, 'index.html'), 'w', encoding='utf-8') as f:
         f.write(f"""<!doctype html><html lang="zh-Hant"><head>{HEAD}
 <title>{esc(a['name'])}｜{esc(a['city'])}移工仲介｜{score_txt} - 移工仲介目錄</title>
-<meta name="description" content="{esc(a['name'])}（許可證 {a['no']}）：{esc(a['city'])}{esc(a['district'])}的合法外籍移工人力仲介，{score_txt}。電話、地址、勞動部登記資料查詢。">
+<meta name="description" content="{esc(a['name'])}（許可證 {a['no']}）：{esc(a['city'])}{esc(a['district'])}的合法外籍移工人力仲介，{score_txt}。{('主打' + '／'.join(a['feat']['nat']) + '；') if a.get('feat') and a['feat']['nat'] else ''}電話、地址、勞動部登記資料查詢。">
 <link rel="canonical" href="{BASE}/a/{a['no']}/">
 {ld(biz)}
 {crumbs([('移工仲介目錄', f'{BASE}/'), (a['city'] or '全台', f'{BASE}/city/{a["city"]}/' if a['city'] else None), (a['name'], None)])}
@@ -238,6 +278,7 @@ for a in tier1:
 <div class="detail-head">{score_badge(a)}<h1>{esc(a['name'])}</h1>
 <p class="sub">{esc(a['city'])}{esc(a['district'])}・勞動部許可私立就業服務機構{'・' + str(a['year']) + ' 年度受評' if a['year'] else ''}</p></div>
 <dl class="facts">{rows_html}</dl>
+{feat_block(a)}
 <p class="note">「{esc(a['grade'] or '－')}」是勞動部跨國人力仲介評鑑等第：A 級 90 分以上、B 級 70–89.9 分、C 級未達 70 分。
 不清楚等第怎麼用？看 <a href="/agencies/guide/how-to-choose/">怎麼挑外勞仲介</a>；想先抓預算，看 <a href="/agencies/guide/fees/">仲介費用怎麼算</a>。</p>
 {CTA}
@@ -611,7 +652,12 @@ guide_page(
      '勞動部 1955 外籍勞工諮詢申訴專線'])
 
 # ── data.json（首頁篩選用；只含公開欄位）───────────────
-data = [{k: a[k] for k in ('no', 'name', 'city', 'district', 'tel', 'score', 'year')} for a in tier1]
+data = []
+for a in tier1:
+    d = {k: a[k] for k in ('no', 'name', 'city', 'district', 'tel', 'score', 'year')}
+    if a.get('feat'):
+        d['nat'] = a['feat']['nat']; d['cat'] = a['feat']['cat']; d['p'] = 1 if a['feat']['partner'] else 0
+    data.append(d)
 with open(os.path.join(ROOT, 'data.json'), 'w', encoding='utf-8') as f:
     json.dump(data, f, ensure_ascii=False, separators=(',', ':'))
 
@@ -635,6 +681,7 @@ with open(os.path.join(ROOT, 'index.html'), 'w', encoding='utf-8') as f:
   <input id="q" type="search" placeholder="搜尋仲介名稱…" aria-label="搜尋仲介名稱">
   <select id="city" aria-label="縣市"><option value="">全部縣市</option>{''.join(f'<option>{esc(c)}</option>' for c in cities)}</select>
   <select id="band" aria-label="評鑑分數"><option value="">全部分數</option><option value="90">A 級（90 分以上）</option><option value="80">80–89.9 分</option><option value="70">70–79.9 分</option></select>
+  {'<select id="nat" aria-label="主打國籍"><option value="">主打國籍</option><option>印尼</option><option>越南</option><option>泰國</option><option>菲律賓</option></select>' if feats else ''}
   <span id="stat" class="stat"></span>
 </section>
 <div class="cards" id="list"></div>
