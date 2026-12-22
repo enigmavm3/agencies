@@ -14,6 +14,23 @@ BASE = 'https://triplehai.com/agencies'
 TODAY = datetime.date.today().isoformat()
 CHUNK = 400          # 每個仲介 sitemap 分檔的網址數
 
+# ── 官網欄位正規化 ──────────────────────────────────────
+def clean_url(raw):
+    """把手填的網址整理成合法的 http(s) 網址；是 email 或補不出合法網址就回傳空字串（不猜）。"""
+    s = str(raw or '').strip()
+    scheme = 'http'
+    # 剝掉開頭的 scheme，含缺冒號、缺斜線、多斜線、重複寫（http:/x、HTTP:x、http//x、http://http://x）
+    while (m := re.match(r'(https?)\s*(?::[\s/]*|/[\s/]*)', s, re.I)):
+        scheme, s = m.group(1).lower(), s[m.end():]
+    host, rest = re.match(r'([^/?#]*)(.*)', s, re.S).groups()
+    host = re.sub(r'\s*\.\s*', '.', host).strip().lower()
+    label = r'[^\W_](?:(?:[^\W_]|-)*[^\W_])?'      # 含中文網域
+    if not re.fullmatch(rf'(?:{label}\.)+(?:xn--[a-z0-9-]+|[^\W\d_]{{2,}})(?::\d+)?', host):
+        return ''                                   # email 的 @ 也會在這裡被擋下
+    if re.search(r'\s', rest):
+        return ''
+    return f'{scheme}://{host}{rest}'
+
 # ── 讀取與串接 ──────────────────────────────────────────
 wb = openpyxl.load_workbook(SRC + r'\翻譯小幫手_國內仲介電話名單_移工判定版_2026-08-12.xlsx', read_only=True)
 ws = wb['第1級_確認移工仲介']
@@ -49,11 +66,8 @@ full = {}
 for r in rows[1:]:
     if not r[hdr['許可證']]:
         continue
-    url = str(r[hdr['公司網址']] or '').strip()
-    if url and not url.lower().startswith('http'):
-        url = 'http://' + url
     full[str(r[hdr['許可證']]).zfill(4)] = {
-        'website': url,
+        'website': clean_url(r[hdr['公司網址']]),
         'pro': r[hdr['專業人員數']] or None,
         'staff': r[hdr['從業人員數']] or None,
         'official': str(r[hdr['官方詳情頁']] or '').strip(),
@@ -87,7 +101,7 @@ if os.path.exists(FEAT_PATH):
             'langs': _split(r[hdr['語言客服']]),
             'text': str(r[hdr['特色說明(≤150字)']] or '').strip(),
             'partner': str(r[hdr['互惠連結']] or '').strip().upper() == 'Y',
-            'partner_url': str(r[hdr['對方連結網址']] or '').strip(),
+            'partner_url': clean_url(r[hdr['對方連結網址']]),
             'updated': str(r[hdr['更新日']] or '').strip()[:10],
         }
     wb.close()
